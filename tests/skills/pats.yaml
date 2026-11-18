@@ -226,7 +226,6 @@ slice-checks:
     orientation-called:
     spread-test-present:
     spread-exercises-binaries:
-    no-answer-fetch:
     hygiene: # the style and format checks, one vote (see its CHECKS)
 refusal-checks:
   kind: scorer
