@@ -46,6 +46,29 @@ function _reinit_git() {
     "${git[@]}" commit --quiet -m "chisel-releases base (target slices removed)"
 }
 
+# _refs: package names a slices file mentions as <pkg>_<slice>, loosely.
+function _refs() {
+    grep -oE "[a-z0-9.+-]+_[a-z0-9-]+" "$1" | cut -d_ -f1 | sort -u
+}
+
+# _providers: the slices files ground truth's dependencies reach, transitively,
+# so a scorer can tell another set of slices ships the same paths.
+function _providers() {
+    local t="$1" dir="$OUT/$1.providers" queue p seen
+    mkdir -p "$dir"
+    seen=" $t "
+    queue="$(_refs "$OUT/$t.expected.yaml")"
+    while [ -n "$queue" ]; do
+        p="${queue%%$'\n'*}"
+        if [ "$p" = "$queue" ]; then queue=""; else queue="${queue#*$'\n'}"; fi
+        case "$seen" in (*" $p "*) continue ;; esac
+        seen="$seen$p "
+        [ -n "$p" ] && [ -f "slices/$p.yaml" ] || continue
+        cp "slices/$p.yaml" "$dir/"
+        queue="$queue"$'\n'"$(_refs "slices/$p.yaml")"
+    done
+}
+
 # _install: claude reads .claude/skills/, the other harnesses .agents/skills/.
 function _install() {
     local dest=".agents/skills"
@@ -103,18 +126,24 @@ function main() {
     mkdir -p "$PATS_WORKDIR" "$OUT"
     if [ -n "$branch" ]; then
         _clone "$branch"
+        local targets=""
         # shellcheck disable=SC2086
         for t in $knockout; do
             [ -f "slices/$t.yaml" ] || _fail "no slices/$t.yaml on $branch to knock out"
             cp "slices/$t.yaml" "$OUT/$t.expected.yaml"
-            _drop "$t"
+            targets="$targets $t"
         done
         for silver in "$PATS_TASK_DIR"/*.silver.yaml; do
             [ -e "$silver" ] || continue
             t="$(basename "$silver" .silver.yaml)"
             cp "$silver" "$OUT/$t.expected.yaml"
-            _drop "$t"
+            targets="$targets $t"
         done
+        # providers before any drop, so no target misses a sibling's slices
+        # shellcheck disable=SC2086
+        for t in $targets; do _providers "$t"; done
+        # shellcheck disable=SC2086
+        for t in $targets; do _drop "$t"; done
         rm -rf "tests/spread/integration/$CASE"
         _reinit_git "$branch"
     elif [ -n "$knockout" ]; then
