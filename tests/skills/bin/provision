@@ -1,7 +1,7 @@
 #!/bin/sh
 # the pats sandbox plus what the skills run: dpkg-deb, pyyaml, uv, chisel.
-# provision --rock: also rockcraft, whose builds and `rockcraft test` run lxd
-# instances -- for the rock sandbox, an lxd container with snapd.
+# provision --rock: also rockcraft (packs run in nested lxd containers, tests
+# on the sandbox itself) -- for the rock sandbox, an lxd container with snapd.
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive
@@ -37,31 +37,20 @@ if [ "${1:-}" = --rock ]; then
     lxd waitready --timeout=120
     lxd init --auto
 
-    # the agent drives lxd through its group. pats makes that user after this
-    # script, unless it is there.
+    # pre-create pats so we can add it to the lxd group; pats reuses it if present.
     id -u pats >/dev/null 2>&1 || useradd -m -s /bin/bash pats
     usermod -aG lxd pats
 
-    # two settings without which no rock packs here: rockcraft's build
-    # instances are lxd containers inside this lxd container. each works around
-    # something upstream (tests/skills/README.md has the references).
-    #
-    # a second-level container gets no apparmor namespace of its own, and snapd
-    # dies loading a profile it may not load. with no apparmor in sight (both
-    # paths: snap-confine asks the module) it runs without.
+    # workarounds for nested lxd builds (see tests/skills/README.md for details).
+    # hide apparmor from inner containers so snapd runs without it.
     lxc profile set default raw.lxc 'lxc.mount.entry = tmpfs sys/kernel/security tmpfs rw,nosuid,nodev,noexec 0 0
 lxc.mount.entry = tmpfs sys/module/apparmor tmpfs ro,nosuid,nodev,noexec 0 0'
-    # rockcraft maps the project's owner to the instance's root and copies
-    # each build instance from a base one. nested, lxd shifts the copy's files
-    # a second time. a privileged instance has no id map to shift, and is
-    # still held by this container's own user namespace.
+    # disable id-map shifting on inner containers to avoid nested double-shift.
     lxc profile set default security.privileged true
     snap install rockcraft --classic
 
-    # a snap here cannot write to a regular file it inherits as stdout or
-    # stderr, which is what an agent's shell hands every command: the output is
-    # lost and rockcraft exits 120. a wrapper ahead of /snap/bin on PATH puts
-    # pipes in between.
+    # wrap rockcraft and lxc so stdout/stderr go through pipes instead of
+    # inherited regular files (see tests/skills/README.md).
     cat >/usr/local/bin/rockcraft <<'EOF'
 #!/bin/bash
 snap="/snap/bin/$(basename "$0")"
@@ -80,9 +69,8 @@ EOF
     [ -s /root/wrapped.out ]
     rm /root/wrapped.out
 
-    # the sandbox sets CI, and `rockcraft test` then runs the tests on this
-    # machine in place of a virtual machine: only those of a project that lists
-    # this machine's system. `rockcraft init` has to write such a project.
+    # fail the image build if rockcraft init targets a different ubuntu release
+    # than rock-lxd's base (required by rockcraft test's ci backend).
     system="$(. /etc/os-release && echo "$ID-$VERSION_ID")"
     canary="$(mktemp -d)"
     (cd "$canary" && rockcraft init --profile=test --name canary >/dev/null)
