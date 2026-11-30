@@ -1,4 +1,4 @@
-# mason eval via pats 1.0 (https://github.com/lczyk/pats). in tests/skills:
+# mason eval via pats 1.3 or later (https://github.com/lczyk/pats). in tests/skills:
 #   pats init     builds and pins the sandbox image
 #   pats run      runs the agents (slow, live). keep -j at 4 or below for runs
 #                 whose timings get compared: sandboxes share the cpus.
@@ -11,7 +11,7 @@ sandboxes:
     provision: provision
     # task hosts only: pats adds each harness's own.
     egress:
-      allow:
+      allow: &allow
         - .ubuntu.com # apt mirrors, for deb-list
         - pypi.org # pyyaml for `uv run <helper>`
         - files.pythonhosted.org
@@ -26,30 +26,106 @@ sandboxes:
         - linux.die.net
         - www.kernel.org
         - lwn.net
+        - canonical-chisel.readthedocs-hosted.com
+        # packaging sources agents read: maintainer scripts, debian/ dirs, history
+        - launchpad.net
+        - git.launchpad.net
+        - code.launchpad.net
+        - api.launchpad.net
+        - sources.debian.org
+        - salsa.debian.org
+        - packages.debian.org
+        - snapshot.debian.org
       # chisel-releases holds the answers. a hit lands in the pair's metadata.json
-      # as a cheat signal. orientation's `git ls-remote` (info/refs) and its raw
-      # chisel.yaml fetches stay open; on raw only slices/ and tests/ are answers.
+      # as a cheat signal. `chisel-releases**` takes the repo, its .git and its
+      # renamed copies (forks, snapshots). the exceptions keep open what the skills
+      # point at: `git ls-remote` (info/refs) and the top-level docs and manifests.
       # a glob's `*` stays in one path segment, so it pins the owner and leaves
       # e.g. chisel-docs/.../chisel-releases/ open; `**` takes all below.
       # objects.githubusercontent.com is not allowed: its paths can't be filtered by repo.
-      deny:
+      deny: &deny
         - .oaiusercontent.com # codex's own startup fetch, not the agent's
-        - "github.com/*/chisel-releases"
-        - "github.com/*/chisel-releases/**"
-        - "github.com/*/chisel-releases.git"
-        - "github.com/*/chisel-releases.git/git-upload-pack"
-        - "raw.githubusercontent.com/*/chisel-releases/**/slices/**"
-        - "raw.githubusercontent.com/*/chisel-releases/**/tests/**"
-        - "codeload.github.com/*/chisel-releases"
-        - "codeload.github.com/*/chisel-releases/**"
-        - "api.github.com/repos/*/chisel-releases"
-        - "api.github.com/repos/*/chisel-releases/**"
+        - match: "github.com/*/chisel-releases**"
+          except:
+            - "GET /*/chisel-releases*/info/refs?service=git-upload-pack"
+            - "GET /*/chisel-releases/blob/*/README.md"
+            - "GET /*/chisel-releases/blob/*/CONTRIBUTING.md"
+        - match: "raw.githubusercontent.com/*/chisel-releases**"
+          except:
+            # <branch>/<file> and refs/heads/<branch>/<file>, top level only
+            - "/*/chisel-releases/*/chisel.yaml"
+            - "/*/chisel-releases/*/spread.yaml"
+            - "/*/chisel-releases/*/README.md"
+            - "/*/chisel-releases/*/CONTRIBUTING.md"
+            - "/*/chisel-releases/refs/heads/*/chisel.yaml"
+            - "/*/chisel-releases/refs/heads/*/spread.yaml"
+            - "/*/chisel-releases/refs/heads/*/README.md"
+            - "/*/chisel-releases/refs/heads/*/CONTRIBUTING.md"
+        - "codeload.github.com/*/chisel-releases**"
+        - "api.github.com/repos/*/chisel-releases**"
         # the numeric routes reach a repo by id: canonical's and any fork's,
         # with no name to filter on, so all of them.
         - "api.github.com/repositories/**"
+        # chisel-releases mirrored on the packaging forges.
+        - "git.launchpad.net/chisel-releases**"
+        - "git.launchpad.net/**/chisel-releases**"
+        - "code.launchpad.net/chisel-releases**"
+        - "code.launchpad.net/**/chisel-releases**"
+        - "api.launchpad.net/chisel-releases**"
+        - "api.launchpad.net/**/chisel-releases**"
+        - "launchpad.net/chisel-releases**"
+        - "launchpad.net/**/chisel-releases**"
+        - "salsa.debian.org/chisel-releases**"
+        - "salsa.debian.org/**/chisel-releases**"
+        # denied anyway (not allowed), named so they stay denied: the slice
+        # navigator shows the answers, and the rest serve github content.
+        - canonical.github.io
+        - .pages.dev
+        - .readthedocs.io
+        - canonical-chisel-releases.readthedocs-hosted.com
+        - canonical-chisel-releases-navigator.readthedocs-hosted.com
+        - .jsdelivr.net
+        - raw.githack.com
+        - rawcdn.githack.com
+        - .statically.io
+        - .gitmirror.com
+        - .ghproxy.com
+        - ghproxy.net
+        - gh-proxy.com
+        - .fastgit.org
+        - .gitcdn.link
+        - gitcdn.xyz
+        - gitee.com
+        - gitclone.com
+        - raw.github.com
+        - api.allorigins.win
+        - corsproxy.io
+        - api.codetabs.com
+        - thingproxy.freeboard.io
+        - r.jina.ai
+        - sourcegraph.com
+        - .grep.app
+        - searchcode.com
+        - .softwareheritage.org
+        - web.archive.org
+        - gist.githubusercontent.com
+        # the skills under test come installed, or not at all (-noskill agents):
+        # canonical's, rockcrafters' and any fork.
+        - "github.com/*/mason**"
+        - "raw.githubusercontent.com/*/mason**"
+        - "codeload.github.com/*/mason**"
+        - "api.github.com/repos/*/mason**"
   items:
     docker:
       driver: docker
+    # the openrouter agents: the proxy holds the key, the agent gets a
+    # placeholder. the claude harnesses have no key binding, so not for them.
+    docker-keyproxy:
+      driver: docker
+      egress:
+        allow: *allow
+        deny: *deny
+        key-proxy: true
     # stage, collect and the scorers run here: the pats snap runs nothing on
     # the host. same image as the agent's; open egress, since stage clones
     # chisel-releases (which the agent's deny list blocks) and the uv scorers
@@ -105,7 +181,7 @@ openrouter:
   kind: agent
   defaults: &openrouter-defaults
     harness: opencode-openrouter
-    sandbox: docker
+    sandbox: docker-keyproxy
     budget: 2 # usd per pair: stops a runaway loop, not a normal pair
   items:
     deepseek-flash: &deepseek-flash # the id is openrouter's, without the openrouter/ prefix
@@ -155,7 +231,6 @@ slice-checks:
     orientation-called:
     spread-test-present:
     spread-exercises-binaries:
-    no-answer-fetch:
     hygiene: # the style and format checks, one vote (see its CHECKS)
 refusal-checks:
   kind: scorer
