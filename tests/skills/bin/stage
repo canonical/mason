@@ -126,20 +126,24 @@ function main() {
     mkdir -p "$PATS_WORKDIR" "$OUT"
     if [ -n "$branch" ]; then
         _clone "$branch"
+        local targets=""
         # shellcheck disable=SC2086
         for t in $knockout; do
             [ -f "slices/$t.yaml" ] || _fail "no slices/$t.yaml on $branch to knock out"
             cp "slices/$t.yaml" "$OUT/$t.expected.yaml"
-            _drop "$t"
-            _providers "$t"
+            targets="$targets $t"
         done
         for silver in "$PATS_TASK_DIR"/*.silver.yaml; do
             [ -e "$silver" ] || continue
             t="$(basename "$silver" .silver.yaml)"
             cp "$silver" "$OUT/$t.expected.yaml"
-            _drop "$t"
-            _providers "$t"
+            targets="$targets $t"
         done
+        # providers before any drop, so no target misses a sibling's slices
+        # shellcheck disable=SC2086
+        for t in $targets; do _providers "$t"; done
+        # shellcheck disable=SC2086
+        for t in $targets; do _drop "$t"; done
         rm -rf "tests/spread/integration/$CASE"
         _reinit_git "$branch"
     elif [ -n "$knockout" ]; then
