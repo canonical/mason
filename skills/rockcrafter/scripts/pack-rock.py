@@ -77,7 +77,8 @@ CODES = {
     "invalid-yaml": "rockcraft rejected the file or the command line; the evidence lists what it rejected",
     "missing-chisel-slice": (
         "a slice name rockcraft could not cut: use the real name (`fix`); a package with no "
-        "slices at all needs them authored, never whole debs on base: bare"
+        "slices at all: stage it as a whole deb in a part of its own, or read slices from a "
+        "checkout that has them (rock-packages.py --chisel-release)"
     ),
     "missing-package": "a deb name that does not exist for this release",
     "source-fetch-failure": "the part's source / source-tag / -branch / -commit cannot be fetched",
