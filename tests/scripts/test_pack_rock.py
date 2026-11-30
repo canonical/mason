@@ -103,7 +103,6 @@ def test_every_category_has_a_code():
     assert set(pr.TAXONOMY) | {"unknown"} == set(pr.CODES)
 
 
-
 @pytest.mark.parametrize(
     ("text", "want"),
     [
