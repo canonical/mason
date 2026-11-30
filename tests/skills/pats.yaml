@@ -52,10 +52,15 @@ sandboxes:
             - "GET /*/chisel-releases/blob/*/CONTRIBUTING.md"
         - match: "raw.githubusercontent.com/*/chisel-releases**"
           except:
-            - "/*/chisel-releases/**/chisel.yaml"
-            - "/*/chisel-releases/**/spread.yaml"
-            - "/*/chisel-releases/**/README.md"
-            - "/*/chisel-releases/**/CONTRIBUTING.md"
+            # <branch>/<file> and refs/heads/<branch>/<file>, top level only
+            - "/*/chisel-releases/*/chisel.yaml"
+            - "/*/chisel-releases/*/spread.yaml"
+            - "/*/chisel-releases/*/README.md"
+            - "/*/chisel-releases/*/CONTRIBUTING.md"
+            - "/*/chisel-releases/refs/heads/*/chisel.yaml"
+            - "/*/chisel-releases/refs/heads/*/spread.yaml"
+            - "/*/chisel-releases/refs/heads/*/README.md"
+            - "/*/chisel-releases/refs/heads/*/CONTRIBUTING.md"
         - "codeload.github.com/*/chisel-releases**"
         - "api.github.com/repos/*/chisel-releases**"
         # the numeric routes reach a repo by id: canonical's and any fork's,
