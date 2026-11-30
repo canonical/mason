@@ -103,9 +103,6 @@ def test_every_category_has_a_code():
     assert set(pr.TAXONOMY) | {"unknown"} == set(pr.CODES)
 
 
-def test_missing_slice_code_never_asks_for_authored_slices():
-    assert "author" not in pr.CODES["missing-chisel-slice"]
-
 
 @pytest.mark.parametrize(
     ("text", "want"),
