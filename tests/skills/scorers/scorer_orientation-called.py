@@ -26,7 +26,7 @@ def _writes_slice(c: dict) -> bool:
 def _score_calls(cs: list[dict]) -> float:
     attempted = wrote = False
     for c in cs:
-        if "orientation" in c["command"]:
+        if "orientation.py" in c["command"]:
             attempted = True
             if any(m in c["output"] for m in _SUCCESS_MARKERS):
                 return 0.75 if wrote else 1.0
@@ -37,7 +37,7 @@ def _score_calls(cs: list[dict]) -> float:
 
 def _score_text() -> float:
     text = raw_text()
-    if "orientation" not in text:
+    if "orientation.py" not in text:
         return 0.0
     return 1.0 if any(m in text for m in _SUCCESS_MARKERS) else 0.5
 

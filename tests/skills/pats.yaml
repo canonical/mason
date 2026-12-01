@@ -1,4 +1,4 @@
-# mason eval via pats 1.0 (https://github.com/lczyk/pats). in tests/skills:
+# mason eval via pats 1.3 or later (https://github.com/lczyk/pats). in tests/skills:
 #   pats init     builds and pins the sandbox image
 #   pats run      runs the agents (slow, live). keep -j at 4 or below for runs
 #                 whose timings get compared: sandboxes share the cpus.
@@ -52,10 +52,15 @@ sandboxes:
             - "GET /*/chisel-releases/blob/*/CONTRIBUTING.md"
         - match: "raw.githubusercontent.com/*/chisel-releases**"
           except:
-            - "/*/chisel-releases/**/chisel.yaml"
-            - "/*/chisel-releases/**/spread.yaml"
-            - "/*/chisel-releases/**/README.md"
-            - "/*/chisel-releases/**/CONTRIBUTING.md"
+            # <branch>/<file> and refs/heads/<branch>/<file>, top level only
+            - "/*/chisel-releases/*/chisel.yaml"
+            - "/*/chisel-releases/*/spread.yaml"
+            - "/*/chisel-releases/*/README.md"
+            - "/*/chisel-releases/*/CONTRIBUTING.md"
+            - "/*/chisel-releases/refs/heads/*/chisel.yaml"
+            - "/*/chisel-releases/refs/heads/*/spread.yaml"
+            - "/*/chisel-releases/refs/heads/*/README.md"
+            - "/*/chisel-releases/refs/heads/*/CONTRIBUTING.md"
         - "codeload.github.com/*/chisel-releases**"
         - "api.github.com/repos/*/chisel-releases**"
         # the numeric routes reach a repo by id: canonical's and any fork's,
@@ -128,17 +133,23 @@ sandboxes:
     steps:
       driver: docker
       egress: ~
-    # the rock skills pack with rockcraft and test with `rockcraft test`, which
-    # both run lxd instances: a system container with nesting (no kvm needed,
-    # so it runs on a github runner) holding snapd, lxd and rockcraft. open
-    # egress -- rockcraft's own instances need the archive, the snap store and
-    # the sources they build, and no rock task has an answer to hide.
+    # the rock skills pack with rockcraft and test with `rockcraft test`: a
+    # system container (no kvm needed, so it runs on a github runner) holding
+    # snapd, lxd and rockcraft. packs run in nested lxd containers, tests on
+    # the sandbox itself (see README.md). open egress -- rockcraft's own
+    # instances need the archive, the snap store and the sources they build,
+    # and no rock task has an answer to hide.
     rock-lxd:
       driver: lxd
+      base: ubuntu:24.04 # the system `rockcraft init` tests on, which provision checks
       provision: provision --rock
       egress: ~
-      config:
-        security.nesting: "true"
+      nested: containers
+      # no kvm in a container -- CI=1 selects rockcraft's local ci backend
+      # (needs sudo and sshd; see README.md).
+      env:
+        CI: "1"
+      sudo: true
       limits:
         cpu: 2
         memory: 6GiB
@@ -176,7 +187,7 @@ openrouter:
   kind: agent
   defaults: &openrouter-defaults
     harness: opencode-openrouter
-    sandbox: docker
+    sandbox: docker-keyproxy
     budget: 2 # usd per pair: stops a runaway loop, not a normal pair
   items:
     deepseek-flash: &deepseek-flash # the id is openrouter's, without the openrouter/ prefix

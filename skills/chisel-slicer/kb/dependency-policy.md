@@ -9,6 +9,9 @@ slice's dependencies must supply the selected functionality.
   interpreters, configuration, data and dynamically loaded plugins. Do not copy
   every package dependency or automatically include `Recommends:` / `Suggests:`;
   include one only when the selected functionality demonstrably needs it.
+- Shipped scripts need their interpreter (the shebang) and every external
+  command they run; each needs a provider or a recorded reason for leaving it
+  out.
 - Inspect maintainer scripts and relevant source. Chisel does not execute
   maintainer scripts. Reproduce required generated files, alternatives and other
   runtime effects through contents or mutation; omit installation-only tools
@@ -32,6 +35,6 @@ functional tests under `kb/spread-tests.md`; static references alone do not
 establish a working dependency closure.
 
 For package inspection, run `deb-list.py` from the target checkout for each
-required architecture. For Pro or custom archives, use an already authorised
+required architecture. For Pro or custom archives, use an already authorized
 archive setup. Do not infer absence from private archives using public archive
 evidence; apply `kb/verification.md` when inspection cannot complete.

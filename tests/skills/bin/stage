@@ -65,7 +65,7 @@ function _reinit_git() {
 # _consumers: the <pkg>_<slice> names other slices files depend on, which a
 # rewrite of <pkg> has to keep. scorers filter the loose grep.
 function _consumers() {
-    grep -rhoE "[a-z0-9.+-]*_[a-z0-9-]+" slices/ 2>/dev/null |
+    grep -rhoE --exclude="$1.yaml" "[a-z0-9.+-]*_[a-z0-9-]+" slices/ 2>/dev/null |
         grep -F "$1_" | sort -u >"$OUT/$1.consumers" || true
 }
 
@@ -165,21 +165,26 @@ function main() {
     if [ -n "$branch" ]; then
         _clone "$branch"
         _scrub_agents
+        local targets=""
         # shellcheck disable=SC2086
         for t in $knockout; do
             [ -f "slices/$t.yaml" ] || _fail "no slices/$t.yaml on $branch to knock out"
             cp "slices/$t.yaml" "$OUT/$t.expected.yaml"
-            _drop "$t"
-            _consumers "$t"
-            _providers "$t"
+            targets="$targets $t"
         done
         for silver in "$PATS_TASK_DIR"/*.silver.yaml; do
             [ -e "$silver" ] || continue
             t="$(basename "$silver" .silver.yaml)"
             cp "$silver" "$OUT/$t.expected.yaml"
-            _drop "$t"
-            _providers "$t"
+            targets="$targets $t"
         done
+        # consumers and providers before any drop, so no target misses a sibling's slices
+        # shellcheck disable=SC2086
+        for t in $knockout; do _consumers "$t"; done
+        # shellcheck disable=SC2086
+        for t in $targets; do _providers "$t"; done
+        # shellcheck disable=SC2086
+        for t in $targets; do _drop "$t"; done
         if [ -n "$review" ]; then
             [ -f "$PATS_TASK_DIR/$review.review.yaml" ] || _fail "no $review.review.yaml beside the task"
             keep="$(mktemp -d)"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # the pats sandbox plus what the skills run: dpkg-deb, pyyaml, uv, chisel.
-# provision --rock: also rockcraft, whose builds and `rockcraft test` run lxd
-# instances -- for the rock sandbox, an lxd container with snapd.
+# provision --rock: also rockcraft (packs run in nested lxd containers, tests
+# on the sandbox itself) -- for the rock sandbox, an lxd container with snapd.
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive
@@ -29,13 +29,56 @@ chisel version
 
 if [ "${1:-}" = --rock ]; then
     apt-get update
-    apt-get install -y --no-install-recommends git snapd
+    apt-get install -y --no-install-recommends git openssh-server snapd sudo
     apt-get clean
     rm -rf /var/lib/apt/lists/*
     snap wait system seed.loaded
     snap list lxd >/dev/null 2>&1 || snap install lxd
     lxd waitready --timeout=120
     lxd init --auto
+
+    # pre-create pats so we can add it to the lxd group; pats reuses it if present.
+    id -u pats >/dev/null 2>&1 || useradd -m -s /bin/bash pats
+    usermod -aG lxd pats
+
+    # workarounds for nested lxd builds (see tests/skills/README.md for details).
+    # hide apparmor from inner containers so snapd runs without it.
+    lxc profile set default raw.lxc 'lxc.mount.entry = tmpfs sys/kernel/security tmpfs rw,nosuid,nodev,noexec 0 0
+lxc.mount.entry = tmpfs sys/module/apparmor tmpfs ro,nosuid,nodev,noexec 0 0'
+    # disable id-map shifting on inner containers to avoid nested double-shift.
+    lxc profile set default security.privileged true
     snap install rockcraft --classic
-    rockcraft --version
+
+    # wrap rockcraft and lxc so stdout/stderr go through pipes instead of
+    # inherited regular files (see tests/skills/README.md).
+    cat >/usr/local/bin/rockcraft <<'EOF'
+#!/bin/bash
+snap="/snap/bin/$(basename "$0")"
+if [ ! -f /proc/self/fd/1 ] && [ ! -f /proc/self/fd/2 ]; then
+    exec "$snap" "$@"
+fi
+set -o pipefail
+{ "$snap" "$@" 2>&1 >&3 3>&- | cat >&2 3>&-; } 3>&1 | cat
+EOF
+    chmod +x /usr/local/bin/rockcraft
+    cp /usr/local/bin/rockcraft /usr/local/bin/lxc
+    hash -r
+    rockcraft --version >/root/wrapped.out
+    [ -s /root/wrapped.out ]
+    lxc version >/root/wrapped.out
+    [ -s /root/wrapped.out ]
+    rm /root/wrapped.out
+
+    # fail the image build if rockcraft init targets a different ubuntu release
+    # than rock-lxd's base (required by rockcraft test's ci backend).
+    system="$(. /etc/os-release && echo "$ID-$VERSION_ID")"
+    canary="$(mktemp -d)"
+    (cd "$canary" && rockcraft init --profile=test --name canary >/dev/null)
+    if ! grep -q "^ *- $system:" "$canary/spread.yaml"; then
+        echo "provision: rockcraft init tests on another system than this sandbox's $system:" >&2
+        grep -A2 'systems:' "$canary/spread.yaml" >&2
+        echo "provision: set the base of rock-lxd in pats.yaml to that system" >&2
+        exit 1
+    fi
+    rm -rf "$canary"
 fi

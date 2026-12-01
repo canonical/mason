@@ -68,6 +68,12 @@ Inspect actual target package contents where needed:
 uv run "<skill-root>/scripts/deb-list.py" <pkg> <arch>
 ```
 
+Audit dependencies from what each slice ships, not from what it declares:
+take its needs as `kb/dependency-policy.md` lists them and check each against
+the retained `essential:` graph. An unmet need is a finding naming the slice
+and the slice that should supply it. A need a retained slice provides, or one
+left out with a recorded reason, is not a finding.
+
 Trace the retained dependencies and compare against the files actually supplied
 by their slices. Review broad globs, shared paths and mutation effects. For
 removed declarations, establish whether effective contents are preserved through
